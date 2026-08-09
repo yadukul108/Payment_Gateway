@@ -2,9 +2,11 @@ import React, { useState } from "react";
 
 export default function OrderForm({ customerId, onOrderCreated, onLog, onNotify, backendUrl }) {
   const [localCustomerId, setLocalCustomerId] = useState(customerId || "");
-  const [productId, setProductId] = useState("6a723f3aa06a4340b0eb721f"); // Laptop ID
+  const [productId, setProductId] = useState("");
   const [quantity, setQuantity] = useState(2);
   const [loading, setLoading] = useState(false);
+
+  const [productsList, setProductsList] = useState([]);
 
   // Sync prop changes to local state
   React.useEffect(() => {
@@ -13,10 +15,30 @@ export default function OrderForm({ customerId, onOrderCreated, onLog, onNotify,
     }
   }, [customerId]);
 
-  const productsList = [
-    { id: "6a723f3aa06a4340b0eb721f", name: "Laptop", price: 1000 },
-    { id: "6a723f3aa06a4340b0eb721e", name: "Smartphone (Demo)", price: 500 }
-  ];
+  // Fetch products from backend
+  React.useEffect(() => {
+    const fetchProducts = async () => {
+      try {
+        onLog("Request: GET /api/products", null, "request");
+        const res = await fetch(`${backendUrl}/products`);
+        const data = await res.json();
+        onLog(`Response: GET /api/products [Status: ${res.status}]`, data, res.ok ? "response" : "error");
+
+        if (res.ok && data.success) {
+          setProductsList(data.data);
+          if (data.data.length > 0) {
+            setProductId(data.data[0]._id);
+          }
+        } else {
+          onNotify("Error", "Failed to fetch products from backend", false);
+        }
+      } catch (err) {
+        onLog("Network Error fetching products", err.message, "error");
+        onNotify("Error", "Unable to connect to product catalog API", false);
+      }
+    };
+    fetchProducts();
+  }, [backendUrl]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -94,8 +116,8 @@ export default function OrderForm({ customerId, onOrderCreated, onLog, onNotify,
             disabled={loading}
           >
             {productsList.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name} - ₹{p.price}
+              <option key={p._id} value={p._id}>
+                {p.name} - ₹{p.amount}
               </option>
             ))}
           </select>
