@@ -36,6 +36,19 @@ const paymentSchema = new mongoose.Schema(
       ],
       default: "created",
     },
+    reconciliation_status: {
+      type: String,
+      enum: ["pending", "in_progress", "succeeded", "failed"],
+      default: "pending",
+    },
+    last_reconciled_at: {
+      type: Date,
+      default: null,
+    },
+    last_reconciliation_error: {
+      type: String,
+      default: null,
+    },
   },
   {
     timestamps: { createdAt: "created_at", updatedAt: false },

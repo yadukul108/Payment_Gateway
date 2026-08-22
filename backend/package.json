@@ -5,15 +5,20 @@
   "main": "index.js",
   "scripts": {
     "start": "node index.js",
-    "dev": "nodemon index.js"
+    "dev": "nodemon index.js",
+    "worker": "node worker.js",
+    "benchmark": "node scripts/benchmarkReconciliation.js",
+    "test": "node --test"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "type": "module",
   "dependencies": {
+    "bullmq": "^5.4.2",
     "dotenv": "^17.4.2",
     "express": "^5.2.1",
+    "ioredis": "^5.10.0",
     "mongoose": "^9.9.1",
     "nodemon": "^3.1.14",
     "razorpay": "^2.9.8"

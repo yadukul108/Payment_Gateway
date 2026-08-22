@@ -5,6 +5,7 @@ import customerRoutes from "./routes/customer.route.js";
 import orderRoutes from "./routes/order.route.js";
 import paymentRoutes from "./routes/payment.route.js";
 import productRoutes from "./routes/product.route.js";
+import { startReconciliationScheduler } from "./services/reconciliationScheduler.js";
 
 
 dotenv.config();
@@ -44,6 +45,7 @@ app.get("/health", (req, res) => {
 // only start the server when db connection is established
 const start = async () => {
     await connectDB();
+    startReconciliationScheduler();
 
     app.listen(PORT, () => {
         console.log(`Server running on port ${PORT}`);

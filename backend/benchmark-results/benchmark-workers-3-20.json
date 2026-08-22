@@ -1,0 +1,18 @@
+{
+  "workers": 3,
+  "jobsSubmitted": 20,
+  "jobsAddedPerSecond": 57.64,
+  "jobsProcessedPerSecond": 57.64,
+  "jobsCompleted": 20,
+  "jobsFailed": 0,
+  "jobsRetried": 0,
+  "queueWaiting": 0,
+  "queueActive": 0,
+  "queueDelayed": 0,
+  "p50EndToEndLatency": 8,
+  "p95EndToEndLatency": 10,
+  "p99EndToEndLatency": 62,
+  "p50ProcessingLatency": 2,
+  "p95ProcessingLatency": 3,
+  "p99ProcessingLatency": 3
+}

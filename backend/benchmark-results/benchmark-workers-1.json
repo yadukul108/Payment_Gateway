@@ -1,0 +1,11 @@
+{
+  "workers": 1,
+  "jobsSubmitted": 200,
+  "jobsCompleted": 400,
+  "jobsFailed": 0,
+  "jobsRetried": 0,
+  "jobsQueued": 0,
+  "jobsActive": 0,
+  "jobsDelayed": 1,
+  "elapsedMs": 3281
+}

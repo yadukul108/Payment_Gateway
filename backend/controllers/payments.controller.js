@@ -4,6 +4,7 @@ import { getRazorpayClient } from "../config/razorpay.js";
 import Order from "../models/orders.model.js";
 import Payment from "../models/payments.model.js";
 import PaymentEvent from "../models/paymentsEvents.model.js";
+import { queuePaymentReconciliation } from "../services/reconciliationQueue.js";
 
 /**
  * Create a payment order on Razorpay and save state locally
@@ -190,6 +191,51 @@ export const verifyPayment = async (req, res) => {
     return res.status(500).json({
       success: false,
       message: "Internal server error during payment verification",
+    });
+  }
+};
+
+export const reconcilePayments = async (req, res) => {
+  try {
+    const { payment_id, order_id } = req.body || {};
+
+    let payment;
+    if (payment_id) {
+      if (!mongoose.Types.ObjectId.isValid(payment_id)) {
+        return res.status(400).json({ success: false, message: "Invalid payment_id format" });
+      }
+      payment = await Payment.findById(payment_id);
+    } else if (order_id) {
+      if (!mongoose.Types.ObjectId.isValid(order_id)) {
+        return res.status(400).json({ success: false, message: "Invalid order_id format" });
+      }
+      payment = await Payment.findOne({ order_id });
+    }
+
+    if (!payment) {
+      return res.status(404).json({ success: false, message: "Payment record not found" });
+    }
+
+    const job = await queuePaymentReconciliation(payment._id.toString(), {
+      dedupeKey: `reconcile-payment:${payment._id.toString()}`,
+    });
+
+    payment.reconciliation_status = "pending";
+    payment.last_reconciliation_error = null;
+    await payment.save();
+
+    return res.status(202).json({
+      success: true,
+      message: "Payment reconciliation queued",
+      payment_id: payment._id,
+      job_id: job.id,
+      status: "queued",
+    });
+  } catch (error) {
+    console.error("Error queueing reconciliation:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Internal server error while scheduling reconciliation",
     });
   }
 };

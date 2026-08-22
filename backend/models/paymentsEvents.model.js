@@ -17,6 +17,8 @@ const paymentEventSchema = new mongoose.Schema(
         "failed",
         "refunded",
         "webhook_received",
+        "reconciled",
+        "reconciliation_failed",
       ],
     },
     gateway_event_id: {
