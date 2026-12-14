@@ -15,3 +15,8 @@ export const getRazorpayClient = () => {
   }
   return razorpayInstance;
 };
+
+/** Test seam: swap in a stub client (pass null to reset). */
+export const setRazorpayClient = (client) => {
+  razorpayInstance = client;
+};

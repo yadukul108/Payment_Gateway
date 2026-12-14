@@ -1,0 +1,42 @@
+{
+  "config": {
+    "workerProcesses": 13,
+    "concurrencyPerProcess": 5,
+    "totalSlots": 65,
+    "jobs": 3000,
+    "gatewayLatencyMs": "100+U(0,50)",
+    "injectedFailureRate": 0.1,
+    "firstRetryDelayMs": 500,
+    "maxAttempts": 5,
+    "killOneWorker": true
+  },
+  "environment": {
+    "cpu": "Intel(R) Core(TM) Ultra 5 125H",
+    "logicalCpus": 18,
+    "node": "v24.15.0",
+    "mongo": "local standalone",
+    "redis": "local (Docker)"
+  },
+  "elapsedMs": 14377,
+  "jobsPerSecond": 208.7,
+  "steadyStateJobsPerSecond": 364.3,
+  "processingMs": {
+    "p50": 154,
+    "p95": 213,
+    "p99": 259
+  },
+  "jobsCompleted": 3000,
+  "jobsFailed": 0,
+  "failedJobDetails": [],
+  "completionRate": 1,
+  "jobsRetried": 303,
+  "extraAttempts": 339,
+  "stalledJobsRecovered": 5,
+  "workerKilledAtMs": 2816,
+  "integrity": {
+    "paymentsCaptured": 3000,
+    "ordersPaid": 2999,
+    "paymentsWithDuplicateCaptureEvents": 0
+  },
+  "measuredAt": "2026-11-09T14:12:37.527Z"
+}

@@ -8,7 +8,12 @@
     "dev": "nodemon index.js",
     "worker": "node worker.js",
     "benchmark": "node scripts/benchmarkReconciliation.js",
-    "test": "node --test"
+    "benchmark:sweep": "node scripts/runBenchmarks.js",
+    "test": "node --test",
+    "test:idempotency": "node --test --test-concurrency=1 tests/idempotency.test.js",
+    "test:webhooks": "node --test --test-concurrency=1 tests/webhooks.test.js",
+    "test:reconciliation": "node --test --test-concurrency=1 tests/reconciliation.test.js",
+    "test:integration": "node --test --test-concurrency=1 tests/idempotency.test.js tests/webhooks.test.js tests/reconciliation.test.js"
   },
   "keywords": [],
   "author": "",

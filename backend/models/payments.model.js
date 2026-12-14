@@ -55,6 +55,25 @@ const paymentSchema = new mongoose.Schema(
   }
 );
 
+// At most one open ("created") payment per order. Backstop for idempotent
+// payment creation: a concurrent duplicate insert fails with E11000. Once a
+// payment moves to failed/captured it leaves this index, so a new attempt is allowed.
+paymentSchema.index(
+  { order_id: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { status: "created" },
+    name: "uniq_open_payment_per_order",
+  }
+);
+
+// Verify and webhook look payments up by Razorpay order id on every call.
+// One Payment per Razorpay order, so this is also unique.
+paymentSchema.index({ gateway_order_id: 1 }, { unique: true, name: "uniq_gateway_order_id" });
+
+// The reconciliation sweep looks for unsettled payments in a time window.
+paymentSchema.index({ status: 1, created_at: 1 }, { name: "status_created_at" });
+
 const Payment = mongoose.model("Payment", paymentSchema);
 
 export default Payment;

@@ -8,6 +8,15 @@ export default function OrderForm({ customerId, onOrderCreated, onLog, onNotify,
 
   const [productsList, setProductsList] = useState([]);
 
+  // One idempotency key per checkout intent, not per click. Retries of the
+  // same cart (timeouts, network errors, double-clicks) reuse it, so the
+  // server can recognise them. A new key is made only after success or when
+  // the cart changes.
+  const idempotencyKeyRef = React.useRef(null);
+  React.useEffect(() => {
+    idempotencyKeyRef.current = null;
+  }, [localCustomerId, productId, quantity]);
+
   // Sync prop changes to local state
   React.useEffect(() => {
     if (customerId) {
@@ -58,7 +67,10 @@ export default function OrderForm({ customerId, onOrderCreated, onLog, onNotify,
     onLog("Request: POST /api/orders", payload, "request");
 
     try {
-      const idempotencyKey = "key_" + Math.random().toString(36).substring(2, 12);
+      if (!idempotencyKeyRef.current) {
+        idempotencyKeyRef.current = crypto.randomUUID();
+      }
+      const idempotencyKey = idempotencyKeyRef.current;
       const res = await fetch(`${backendUrl}/orders`, {
         method: "POST",
         headers: {
@@ -72,6 +84,7 @@ export default function OrderForm({ customerId, onOrderCreated, onLog, onNotify,
       onLog(`Response: POST /api/orders [Status: ${res.status}]`, data, res.ok ? "response" : "error");
 
       if (res.ok && data.success) {
+        idempotencyKeyRef.current = null; // the next order is a new intent
         onOrderCreated(data.order_id, data.total_amt);
         onNotify("Order Created", `ID: ${data.order_id}`, true);
       } else {

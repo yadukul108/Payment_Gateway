@@ -1,66 +1,93 @@
 import { Queue, Worker } from "bullmq";
 import { getRedisConnection } from "../config/redis.js";
 
-const DEFAULT_QUEUE_NAME = process.env.RECONCILIATION_QUEUE_NAME || "payment-reconciliation";
+export const RECONCILE_JOB = "reconcile-payment";
+export const SWEEP_JOB = "sweep-stale-payments";
+const SWEEP_SCHEDULER_ID = "reconciliation-sweep";
+
+const num = (name, fallback) => Number(process.env[name] ?? fallback);
+const queueName = () => process.env.RECONCILIATION_QUEUE_NAME || "payment-reconciliation";
 
 let queueInstance = null;
 
 export const getReconciliationQueue = () => {
   if (!queueInstance) {
-    queueInstance = new Queue(DEFAULT_QUEUE_NAME, {
+    queueInstance = new Queue(queueName(), {
       connection: getRedisConnection(),
       defaultJobOptions: {
-        removeOnComplete: { age: 3600, count: 1000 },
-        removeOnFail: { age: 86400, count: 5000 },
-        attempts: Number(process.env.RECONCILIATION_MAX_ATTEMPTS || 5),
-        backoff: {
-          type: "exponential",
-          delay: 2000,
-        },
+        attempts: num("RECONCILIATION_MAX_ATTEMPTS", 5),
+        // 2s, 4s, 8s, 16s... with up to 50% random jitter, so a gateway
+        // outage doesn't make every job retry at the same instant.
+        backoff: { type: "exponential", delay: num("RECONCILIATION_BACKOFF_MS", 2000), jitter: 0.5 },
+        removeOnComplete: { age: 3600, count: num("RECONCILIATION_KEEP_COMPLETED", 1000) },
+        // Failed jobs are kept for a week for inspection and alerting. They no
+        // longer block re-enqueueing (see queuePaymentReconciliation).
+        removeOnFail: { age: 7 * 24 * 3600, count: 10000 },
       },
     });
   }
-
   return queueInstance;
 };
 
-const normalizeJobId = (value) => String(value).replace(/[^a-zA-Z0-9_.-]/g, "-");
-
-export const queuePaymentReconciliation = async (paymentId, { dedupeKey = null, delay = 0 } = {}) => {
-  const queue = getReconciliationQueue();
-  const jobName = "reconcile-payment";
-  const jobId = normalizeJobId(dedupeKey || `${jobName}-${paymentId}`);
-
-  const existing = await queue.getJob(jobId);
-  if (existing && (existing.finished || existing.active || existing.waiting || existing.delayed)) {
-    return existing;
+export const closeReconciliationQueue = async () => {
+  if (queueInstance) {
+    await queueInstance.close();
+    queueInstance = null;
   }
-
-  return queue.add(jobName, { paymentId, enqueuedAt: Date.now() }, {
-    jobId,
-    delay,
-    removeOnComplete: true,
-    removeOnFail: false,
-  });
 };
 
-export const createReconciliationWorker = (handler, options = {}) => {
-  const connection = getRedisConnection();
-  const worker = new Worker(DEFAULT_QUEUE_NAME, handler, {
-    connection,
-    concurrency: options.concurrency || 1,
-    stalledInterval: 30000,
-    maxStalledCount: 3,
-    removeOnComplete: { count: 1000 },
-    removeOnFail: { count: 5000 },
+/**
+ * Deduplication, not a fixed jobId: while a job for this payment is waiting,
+ * delayed or active, adding another is a no-op. Once it completes or fails,
+ * the payment can be enqueued again.
+ *
+ * (The old version used jobId = payment id with removeOnFail: false. BullMQ
+ * ignores an add whose jobId already exists in any state, so after one
+ * permanent failure the payment could never be reconciled again.)
+ */
+const reconcileJob = (paymentId, delay = 0) => ({
+  name: RECONCILE_JOB,
+  data: { paymentId, enqueuedAt: Date.now() },
+  opts: { deduplication: { id: `reconcile:${paymentId}` }, delay },
+});
+
+export const queuePaymentReconciliation = async (paymentId, { delay = 0 } = {}) => {
+  const { name, data, opts } = reconcileJob(paymentId, delay);
+  return getReconciliationQueue().add(name, data, opts);
+};
+
+export const queuePaymentReconciliationBulk = async (paymentIds) => {
+  if (paymentIds.length === 0) return [];
+  return getReconciliationQueue().addBulk(paymentIds.map((id) => reconcileJob(id)));
+};
+
+/**
+ * One repeatable sweep job, owned by Redis rather than by any process. However
+ * many API or worker processes call this, there is exactly one schedule, so
+ * the sweep runs once per interval (the old setInterval ran once per API process).
+ */
+export const ensureSweepScheduler = async (everyMs) =>
+  getReconciliationQueue().upsertJobScheduler(SWEEP_SCHEDULER_ID, { every: everyMs }, {
+    name: SWEEP_JOB,
+    data: {},
+    opts: { attempts: 1 },
   });
 
-  worker.on("completed", (job) => {
-    console.log(`Reconciliation job ${job.id} completed`);
+export const createReconciliationWorker = (handler, options = {}) => {
+  const worker = new Worker(queueName(), handler, {
+    connection: getRedisConnection(),
+    concurrency: options.concurrency || 1,
+    // A worker holds a lock on each active job and renews it at half this
+    // interval. If the process dies, the lock expires and the stalled-job
+    // check hands the job to another worker (at-least-once delivery).
+    lockDuration: num("WORKER_LOCK_DURATION_MS", 30000),
+    stalledInterval: num("WORKER_STALLED_INTERVAL_MS", 30000),
+    maxStalledCount: 2,
   });
 
   worker.on("failed", (job, error) => {
-    console.error(`Reconciliation job ${job?.id} failed:`, error.message);
+    const final = !job || job.attemptsMade >= (job.opts.attempts ?? 1) || error?.name === "UnrecoverableError";
+    console.error(`Reconciliation job ${job?.id} ${final ? "failed permanently" : "will retry"}: ${error.message}`);
   });
 
   return worker;
